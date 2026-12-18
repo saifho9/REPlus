@@ -1,0 +1,19 @@
+
+name: STARK Editor Build
+
+"on": workflow_dispatch
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -A x64
+      - name: Compile
+        run: cmake --build build --config Release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: STARK-Editor
+          path: build/BIN/Release/
+          if-no-files-found: error
