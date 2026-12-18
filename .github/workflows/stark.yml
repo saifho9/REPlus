@@ -1,19 +1,46 @@
-
-name: STARK Editor Build
-
-"on": workflow_dispatch
-
+name: STARK Editor Lite
+"on":
+  workflow_dispatch:
 jobs:
   build:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Apply camera-only patch
+        shell: pwsh
+        run: |
+          [IO.File]::WriteAllBytes('patch_lite.py', [Convert]::FromBase64String('ZnJvbSBwYXRobGliIGltcG9ydCBQYXRoCmRlZiBlZGl0KHBhdGgsIGZuKToKICAgIHAgPSBQYXRoKHBhdGgpCiAgICBzID0gcC5yZWFkX3RleHQoZW5jb2Rpbmc9J3V0Zi04LXNpZycpCiAgICBwLndyaXRlX3RleHQoZm4ocyksIGVuY29kaW5nPSd1dGYtOC1zaWcnKQpkZWYgY3V0KHMsIHN0YXJ0LCBlbmQsIHJlcGxhY2VtZW50KToKICAgIGEgPSBzLmluZGV4KHN0YXJ0KQogICAgYiA9IHMuaW5kZXgoZW5kLCBhKQogICAgcmV0dXJuIHNbOmFdICsgcmVwbGFjZW1lbnQgKyBzW2I6XQplZGl0KCdzcmMvbWFpbi5jcHAnLCBsYW1iZGEgczogY3V0KHMsICdzdGF0aWMgdm9pZCBJbnN0YWxsUmVzb2x2ZWQoKScsICdzdGF0aWMgYm9vbCBJbnN0YWxsQWxsKCknLCAnJydzdGF0aWMgdm9pZCBJbnN0YWxsUmVzb2x2ZWQoKQp7CiAgICBzbW9vdGhibGVuZDo6aW5zdGFsbCgpOwogICAgbGltaXRzOjppbnN0YWxsKCk7Cn0KCicnJykpCmVkaXQoJ3NyYy9tYWluLmNwcCcsIGxhbWJkYSBzOiBjdXQocywgJ1x0Ly8gQmVmb3JlIGFueXRoaW5nIGVsc2UsJywgJ1x0Ly8gU3RhcnQgdGhlIGZhbGxiYWNrIEJFRk9SRScsICcnKSkKZWRpdCgnc3JjL3JlcGxheS9saW1pdHMuY3BwJywgbGFtYmRhIHM6IGN1dChzLCAnXHRcdC8vIFRIRSBhY3R1YWwgbGlmdDonLCAnXHRcdC8vIFJlcG9ydCB3aGF0IGlzIEFDVFVBTExZJywgJycpKQp
+          python patch_lite.py
+          if ($LASTEXITCODE -ne 0) { throw 'Source patch failed' }
       - name: Configure
-        run: cmake -S . -B build -A x64
-      - name: Compile
-        run: cmake --build build --config Release
+        run: cmake -S . -B build.vs -G "Visual Studio 17 2022" -A x64
+      - name: Build
+        run: cmake --build build.vs --config Release --target RockstarEditorPlus
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force package/RockstarEditorPlus | Out-Null
+          Copy-Item build.vs/BIN/Release/RockstarEditorPlus.asi package/
+          Copy-Item build.vs/BIN/Release/*.ini package/RockstarEditorPlus/
+          Copy-Item LICENSE package/
+          $ini = 'package/RockstarEditorPlus/RockstarEditorPlus.ini'
+          $s = Get-Content $ini -Raw
+          $s = $s -replace '(?m)^BypassProfanityFilter=.*','BypassProfanityFilter=0' -replace '(?m)^UnlockCameraRestrictions=.*','UnlockCameraRestrictions=0' -replace '(?m)^UncapZoom=.*','UncapZoom=0'
+          Set-Content $ini $s -Encoding ascii
       - uses: actions/upload-artifact@v4
         with:
-          name: STARK-Editor
-          path: build/BIN/Release/
+          name: STARK-Editor-Lite
+          path: package/
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: STARK-Editor-Lite-source
+          path: |
+            src/
+            tools/
+            CMakeLists.txt
+            fx_asi_build.rc
+            LICENSE
+            patch_lite.py
