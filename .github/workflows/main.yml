@@ -1,0 +1,48 @@
+          {
+              smoothblend::install();
+              limits::install();
+          }
+
+          '''))
+          edit('src/main.cpp', lambda s: cut(s, '\t// Before anything else,', '\t// Start the fallback BEFORE', ''))
+          edit('src/replay/limits.cpp', lambda s: cut(s, '\t\t// THE actual lift:', '\t\t// Report what is ACTUALLY', ''))
+          edit('src/replay/smoothblend.cpp', lambda s: cut(s, '\t\t// BEFORE the original, deliberately:', '\n\tvoid install()', '''        origUpdateSmoothing(self);
+                  if (!self || !Config::get().enabled) return;
+                  limits::applyDistanceLimit(self);
+                  limits::applyStreamingFocus(self);
+              }
+          '''))
+          # Keep original build declaration and static CRT. Do not bypass loader checks.
+          '@ | Set-Content -Encoding utf8 patch_lite.py
+          python patch_lite.py
+          if ($LASTEXITCODE -ne 0) { throw 'Source patch failed' }
+      - name: Configure
+        run: cmake -S . -B build.vs -G "Visual Studio 17 2022" -A x64 -DENABLE_LOGS=ON
+      - name: Build
+        run: cmake --build build.vs --config Release --target RockstarEditorPlus
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force package/RockstarEditorPlus | Out-Null
+          Copy-Item build.vs/BIN/Release/RockstarEditorPlus.asi package/
+          Copy-Item build.vs/BIN/Release/*.ini package/RockstarEditorPlus/
+          Copy-Item LICENSE package/
+          $ini = 'package/RockstarEditorPlus/RockstarEditorPlus.ini'
+          $s = Get-Content $ini -Raw
+          $s = $s -replace '(?m)^BypassProfanityFilter=.*','BypassProfanityFilter=0' -replace '(?m)^UnlockCameraRestrictions=.*','UnlockCameraRestrictions=0' -replace '(?m)^UncapZoom=.*','UncapZoom=0'
+          Set-Content $ini $s -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: STARK-Editor-Lite
+          path: package/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: STARK-Editor-Lite-source
+          path: |
+            src/
+            tools/
+            CMakeLists.txt
+            fx_asi_build.rc
+            LICENSE
+            patch_lite.py
